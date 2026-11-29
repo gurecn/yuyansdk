@@ -51,6 +51,7 @@ import com.yuyan.imemodule.keyboard.target.PhraseEditTarget
 import com.yuyan.imemodule.keyboard.target.TextTarget
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs.Companion.getInstance
+import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.PopupMenuMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
@@ -58,7 +59,6 @@ import com.yuyan.imemodule.service.DictDecoder
 import com.yuyan.imemodule.service.ImeService
 import com.yuyan.imemodule.service.InputDispatcher
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
-import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.utils.InputMethodUtil
 import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import com.yuyan.imemodule.view.CandidatesBar
@@ -545,8 +545,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     inner class ChoiceNotifier internal constructor() : CandidateViewListener {
         override fun onClickChoice(choiceId: Int) {
-            DevicesUtils.tryPlayKeyDown()
-            DevicesUtils.tryVibrate(KeyboardManager.instance.currentContainer)
+            InputFeedbacks.clickFeedback(KeyboardManager.instance.currentContainer)
             chooseAndUpdate(choiceId)
         }
 
@@ -609,8 +608,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     fun selectPrefix(position: Int) {
-        DevicesUtils.tryPlayKeyDown()
-        DevicesUtils.tryVibrate(this)
+        InputFeedbacks.clickFeedback(this)
         InputDispatcher.selectPrefix(position)
         updateCandidate()
     }
@@ -714,14 +712,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             resetToIdleState()
             val clipboard = appPrefs.clipboard
             if (clipboard.clipboardSuggestion.getValue()) {
-                val internal = appPrefs.internal
-                val lastTime = internal.clipboardUpdateTime.getValue()
-                if (System.currentTimeMillis() - lastTime <= clipboardItemTimeout * 1000) {
-                    val content = internal.clipboardUpdateContent.getValue()
-                    if (content.isNotBlank()) {
-                        showSymbols(arrayOf(content))
-                        internal.clipboardUpdateTime.setValue(0L)
-                    }
+                val latest = DataBaseKT.instance.clipboardDao().getLatest()
+                val shownTime = appPrefs.internal.clipboardSuggestShownTime.getValue()
+                if (latest != null && latest.time > shownTime
+                    && System.currentTimeMillis() - latest.time <= clipboardItemTimeout * 1000L) {
+                    showSymbols(arrayOf(latest.content))
+                    appPrefs.internal.clipboardSuggestShownTime.setValue(latest.time)
                 }
             }
         }
